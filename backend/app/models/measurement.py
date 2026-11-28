@@ -16,6 +16,11 @@ class Measurement(Base):
     front_annotated_image_url = Column(String, nullable=True)
     side_annotated_image_url = Column(String, nullable=True)
 
+    # 测量当时的身体档案快照，避免之后改档案导致历史报告变化
+    weight = Column(Float, nullable=True)
+    age = Column(Integer, nullable=True)
+    gender = Column(String(10), nullable=True)
+
     user = relationship("User", back_populates="measurements")
     details = relationship("MeasurementDetail", back_populates="measurement")
 

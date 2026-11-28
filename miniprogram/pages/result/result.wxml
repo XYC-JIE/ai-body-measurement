@@ -14,7 +14,10 @@
   </view>
 
   <view class="details-container" wx:else>
-    <view class="details-header"><text class="details-title">测量报告</text></view>
+    <view class="details-header">
+      <text class="details-title">测量报告</text>
+      <text class="estimate-note">尺寸为基于关键点的比例估算，仅供参考</text>
+    </view>
     <scroll-view scroll-y class="details-scroll">
       <view class="images-tabs">
         <text class="img-tab {{showImages && currentImg==='front' ? 'active' : ''}}" bindtap="setFrontImg">正面</text>
@@ -28,9 +31,10 @@
       </view>
 
       <view class="card body-shape-card" wx:if="{{bodyShape}}">
-        <text class="section-title">体型分析</text>
+        <text class="section-title">体型特征</text>
         <text class="body-shape-name">{{bodyShape.name}}</text>
         <text class="body-shape-advice">{{bodyShape.advice}}</text>
+        <text class="body-shape-note">按身体比例特征划分，不代表身材优劣</text>
       </view>
 
       <view class="card health-card" wx:if="{{healthMetrics}}">
@@ -41,6 +45,12 @@
           <view class="metric-item"><text class="metric-value">{{healthMetrics.bodyFat || '--'}}</text><text class="metric-label">体脂率%</text></view>
         </view>
         <text class="health-note" wx:if="{{healthMetrics.idealWeightMin}}">理想体重 {{healthMetrics.idealWeightMin}} – {{healthMetrics.idealWeightMax}} kg</text>
+        <text class="health-note health-source" wx:if="{{selectedMeasurement.weight}}">使用测量时体重 {{selectedMeasurement.weight}} kg</text>
+        <text class="health-note">基于估算，非医疗建议</text>
+        <view class="profile-hint" wx:if="{{profileIncomplete}}">
+          <text class="profile-hint-text">这条记录未保存当时的身体档案，部分指标无法计算。完善档案仅影响之后的测量。</text>
+          <text class="profile-hint-action" bindtap="navigateToProfile">去完善身体档案</text>
+        </view>
       </view>
 
       <view class="category-list" wx:if="{{!showImages}}">

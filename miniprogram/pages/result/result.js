@@ -42,7 +42,7 @@ const parameterNameMap = {
 
 // 参数分类
 const parameterCategories = {
-  upperBody: ['acrossBackShoulderWidth', 'backNeckHeight', 'backNeckPointToWaist', 'backNeckPointToWristLengthR', 'bustGirth', 'bustHeight', 'neckBaseGirth', 'neckGirth', 'outerArmLengthR', 'shoulderToElbowR', 'underBustGirth', 'upperArmGirth', 'forearmGirthR', 'wristGirthR'],
+  upperBody: ['acrossBackShoulderWidth', 'backNeckHeight', 'backNeckPointToGroundContoured', 'backNeckPointToWaist', 'backNeckPointToWristLengthR', 'bustGirth', 'bustHeight', 'neckBaseGirth', 'neckGirth', 'outerArmLengthR', 'shoulderToElbowR', 'underBustGirth', 'upperArmGirth', 'forearmGirthR', 'wristGirthR'],
   lowerBody: ['hipGirth', 'hipHeight', 'insideLegHeight', 'insideLegLengthR', 'kneeGirthR', 'kneeHeight', 'midThighGirthR', 'outerAnkleHeightR', 'outseamR', 'outsideLegLengthR', 'thighGirthR', 'calfGirthR'],
   waist: ['bellyWaistDepth', 'bellyWaistGirth', 'bellyWaistHeight', 'bellyWaistWidth', 'waistGirth', 'waistHeight', 'topHipGirth', 'topHipHeight']
 };
@@ -58,7 +58,7 @@ Page({
     showImages: true,       // 是否显示图片（默认显示图片）
     bodyShape: null,
     healthMetrics: null,
-    profile: null,
+    profileIncomplete: false,
     categoryOpen: { upperBody: true, lowerBody: false, waist: false },
     currentImg: 'front',
     categories: {
@@ -72,21 +72,7 @@ Page({
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 1 });
     }
-    this.loadProfile();
     this.fetchMeasurementData();
-  },
-
-  async loadProfile() {
-    if (!wx.getStorageSync('token')) {
-      this.setData({ profile: null });
-      return;
-    }
-    try {
-      const profile = await request('/auth/profile');
-      this.setData({ profile });
-    } catch (e) {
-      this.setData({ profile: null });
-    }
   },
 
   async fetchMeasurementData() {
@@ -163,16 +149,15 @@ Page({
       : '';
 
     const bodyShape = classifyBodyShape(measurement.details);
-    let healthMetrics = null;
-    if (this.data.profile) {
-      healthMetrics = calculateHealthMetrics({
-        height: measurement.height,
-        weight: this.data.profile.weight,
-        age: this.data.profile.age,
-        gender: this.data.profile.gender,
-        details: measurement.details
-      });
-    }
+    // 使用测量当时的身体档案快照，避免之后改档案导致历史报告变化
+    const healthMetrics = calculateHealthMetrics({
+      height: measurement.height,
+      weight: measurement.weight,
+      age: measurement.age,
+      gender: measurement.gender,
+      details: measurement.details
+    });
+    const profileIncomplete = !measurement.weight || !measurement.age || !measurement.gender;
 
     this.setData({
       frontAnnotatedUrl: frontAnnotatedUrl,
@@ -182,6 +167,7 @@ Page({
       showImages: true,
       bodyShape: bodyShape,
       healthMetrics: healthMetrics,
+      profileIncomplete: profileIncomplete,
       categoryOpen: { upperBody: true, lowerBody: false, waist: false }
     });
     
@@ -224,6 +210,10 @@ Page({
 
   setFrontImg() {
     this.setData({ currentImg: 'front' });
+  },
+
+  navigateToProfile() {
+    wx.navigateTo({ url: '/pages/profile/profile' });
   },
 
   setSideImg() {
@@ -291,7 +281,7 @@ Page({
       ctx.fillStyle = '#F5F8FA'; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#2BB3A3'; ctx.fillRect(0, 0, W, 140);
       ctx.fillStyle = '#fff'; ctx.font = 'bold 36px sans-serif'; ctx.fillText('AI 身体测量报告', 30, 80);
-      ctx.fillStyle = '#1F2937'; ctx.font = 'bold 30px sans-serif'; ctx.fillText('体型：' + bodyShape.name, 30, 200);
+      ctx.fillStyle = '#1F2937'; ctx.font = 'bold 30px sans-serif'; ctx.fillText('体型特征：' + bodyShape.name, 30, 200);
       ctx.font = '22px sans-serif'; ctx.fillStyle = '#6B7280'; ctx.fillText(bodyShape.advice.slice(0, 30), 30, 240);
       ctx.font = '26px sans-serif'; ctx.fillStyle = '#1F2937';
       ctx.fillText('身高 ' + m.height + ' cm', 30, 300);
@@ -300,7 +290,7 @@ Page({
       ctx.fillText('体脂率 ' + (hm.bodyFat !== null && hm.bodyFat !== undefined ? hm.bodyFat + '%' : '--'), 30, 420);
       ctx.fillText('测量日期 ' + m.created_at, 30, 480);
       ctx.fillStyle = '#9CA3AF'; ctx.font = '18px sans-serif';
-      ctx.fillText('数据仅供参考，不代表医疗建议', 30, 860);
+      ctx.fillText('估算值 · 仅供参考，不代表医疗建议', 30, 860);
       wx.canvasToTempFilePath({
         canvas, success: (r) => {
           wx.saveImageToPhotosAlbum({

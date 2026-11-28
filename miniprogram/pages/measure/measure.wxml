@@ -11,7 +11,7 @@
   <view class="content" wx:if="{{!showCamera}}">
     <view class="hero">
       <text class="hero-title">AI 身体测量</text>
-      <text class="hero-sub">正面照 + 侧面照，智能还原 33 项身体尺寸</text>
+      <text class="hero-sub">33 个关键点，估算 35 项身体尺寸</text>
     </view>
 
     <view class="card form">
@@ -25,16 +25,42 @@
         <view class="photo-upload">
           <view class="upload-item">
             <text class="upload-label">正面照片</text>
-            <view class="upload-box" bindtap="onImageSelect" data-type="front">
+            <view class="upload-box box-{{frontStatus || 'idle'}}" bindtap="onImageSelect" data-type="front">
               <image wx:if="{{frontImage}}" src="{{frontImage}}" mode="aspectFit" class="preview-image" />
               <view wx:else class="upload-placeholder"><text class="upload-plus">+</text><text class="upload-text">点击上传</text></view>
+            </view>
+            <view class="check-status" wx:if="{{frontImage}}">
+              <view class="status-row status-{{frontStatus || 'idle'}}">
+                <view class="status-dot"></view>
+                <text class="status-text">{{frontStatus === 'checking' ? '正在检查照片…' : frontMessage}}</text>
+              </view>
+              <view class="status-extra" wx:if="{{frontConfidenceLabel}}">
+                <text class="confidence-text">预计可信度：{{frontConfidenceLabel}}</text>
+                <text class="retake-link" wx:if="{{frontStatus === 'fail' || frontStatus === 'warn'}}" catchtap="onImageSelect" data-type="front">重拍</text>
+              </view>
+              <view class="status-extra" wx:elif="{{frontStatus === 'fail' || frontStatus === 'warn'}}">
+                <text class="retake-link" catchtap="onImageSelect" data-type="front">重拍</text>
+              </view>
             </view>
           </view>
           <view class="upload-item">
             <text class="upload-label">侧面照片</text>
-            <view class="upload-box" bindtap="onImageSelect" data-type="side">
+            <view class="upload-box box-{{sideStatus || 'idle'}}" bindtap="onImageSelect" data-type="side">
               <image wx:if="{{sideImage}}" src="{{sideImage}}" mode="aspectFit" class="preview-image" />
               <view wx:else class="upload-placeholder"><text class="upload-plus">+</text><text class="upload-text">点击上传</text></view>
+            </view>
+            <view class="check-status" wx:if="{{sideImage}}">
+              <view class="status-row status-{{sideStatus || 'idle'}}">
+                <view class="status-dot"></view>
+                <text class="status-text">{{sideStatus === 'checking' ? '正在检查照片…' : sideMessage}}</text>
+              </view>
+              <view class="status-extra" wx:if="{{sideConfidenceLabel}}">
+                <text class="confidence-text">预计可信度：{{sideConfidenceLabel}}</text>
+                <text class="retake-link" wx:if="{{sideStatus === 'fail' || sideStatus === 'warn'}}" catchtap="onImageSelect" data-type="side">重拍</text>
+              </view>
+              <view class="status-extra" wx:elif="{{sideStatus === 'fail' || sideStatus === 'warn'}}">
+                <text class="retake-link" catchtap="onImageSelect" data-type="side">重拍</text>
+              </view>
             </view>
           </view>
         </view>
@@ -56,7 +82,12 @@
         </view>
       </view>
 
-      <button class="btn-primary measure-btn" bindtap="handleMeasure" loading="{{measuring}}" disabled="{{!height || !frontImage || !sideImage || measuring}}">{{measuring ? '测量中...' : '开始测量'}}</button>
+      <view class="measure-hint" wx:if="{{issueHint}}">
+        <text class="hint-text">{{issueHint}}</text>
+        <text class="hint-action" wx:if="{{showOverride}}" catchtap="onContinueAnyway">仍然继续</text>
+      </view>
+
+      <button class="btn-primary measure-btn" bindtap="handleMeasure" loading="{{measuring}}" disabled="{{!canMeasure}}">{{checking ? '正在检查照片...' : (measuring ? '测量中...' : '开始测量')}}</button>
       <button class="btn-ghost clear-btn" bindtap="clearData">清除数据</button>
     </view>
   </view>

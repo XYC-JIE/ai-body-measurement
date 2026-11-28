@@ -37,6 +37,9 @@ class MeasurementResponse(BaseModel):
     side_image_url: str
     front_annotated_image_url: Optional[str] = None
     side_annotated_image_url: Optional[str] = None
+    weight: Optional[float] = None
+    age: Optional[int] = None
+    gender: Optional[str] = None
     created_at: datetime
     details: List[MeasurementDetailCreate]
 
@@ -44,6 +47,15 @@ class MeasurementResponse(BaseModel):
         json_encoders = {
             datetime: lambda dt: dt.strftime('%Y-%m-%d %H:%M:%S')
         }
+
+def snapshot_profile(user) -> Dict[str, Optional[object]]:
+    """记录测量当时的身体档案，之后修改档案不影响历史报告。"""
+    return {
+        "weight": user.weight,
+        "age": user.age,
+        "gender": user.gender,
+    }
+
 
 async def save_annotated_image(image_path: str) -> str:
     """将可视化图片保存到 static/annotations 目录并返回访问URL"""
@@ -85,7 +97,8 @@ async def create_measurement(
             user_id=current_user.id,
             height=measurement.height,
             front_image_url=measurement.front_image_url,
-            side_image_url=measurement.side_image_url
+            side_image_url=measurement.side_image_url,
+            **snapshot_profile(current_user)
         )
         db.add(db_measurement)
         db.commit()

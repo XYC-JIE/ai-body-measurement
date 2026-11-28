@@ -7,6 +7,7 @@
 .card-arrow { color: var(--text-3); font-size: 44rpx; }
 .details-header { padding: 10rpx 0 20rpx; }
 .details-title { font-size: 36rpx; font-weight: 800; color: var(--text-1); }
+.estimate-note { display: block; margin-top: 8rpx; font-size: 22rpx; color: var(--text-3); }
 .details-scroll { flex: 1; }
 .images-tabs { display: flex; gap: 16rpx; margin-bottom: 20rpx; }
 .img-tab { padding: 12rpx 32rpx; border-radius: 30rpx; background: #E2E8F0; color: var(--text-2); font-size: 26rpx; }
@@ -18,11 +19,17 @@
 .body-shape-card, .health-card, .trend-entry { margin-bottom: 24rpx; }
 .body-shape-name { display: block; font-size: 36rpx; font-weight: 700; color: var(--primary); }
 .body-shape-advice { display: block; margin-top: 12rpx; font-size: 26rpx; color: var(--text-2); line-height: 1.6; }
+.body-shape-note { display: block; margin-top: 10rpx; font-size: 22rpx; color: var(--text-3); }
 .metric-grid { display: flex; justify-content: space-around; margin: 20rpx 0; }
 .metric-item { text-align: center; }
 .metric-value { display: block; font-size: 40rpx; font-weight: 700; color: var(--primary); }
 .metric-label { display: block; margin-top: 6rpx; font-size: 24rpx; color: var(--text-3); }
 .health-note { display: block; font-size: 26rpx; color: var(--text-2); }
+.health-note + .health-note { margin-top: 8rpx; font-size: 22rpx; color: var(--text-3); }
+.health-source { color: var(--text-3); }
+.profile-hint { margin-top: 16rpx; padding: 16rpx 18rpx; background: #F0FDFA; border-radius: var(--radius-sm); }
+.profile-hint-text { display: block; font-size: 22rpx; line-height: 1.5; color: var(--text-2); }
+.profile-hint-action { display: block; margin-top: 8rpx; font-size: 24rpx; font-weight: 600; color: var(--primary); text-align: right; }
 .trend-entry { display: flex; justify-content: space-between; align-items: center; font-size: 28rpx; color: var(--text-1); }
 .category { margin-bottom: 24rpx; }
 .category-title { display: flex; justify-content: space-between; align-items: center; padding: 20rpx 0; font-size: 30rpx; font-weight: 700; color: var(--text-1); border-bottom: 1rpx solid #F1F5F9; }

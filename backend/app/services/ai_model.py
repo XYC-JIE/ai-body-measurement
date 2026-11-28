@@ -1,13 +1,15 @@
 import cv2
 import numpy as np
 import mediapipe as mp
-from typing import Dict, Tuple, List
+from typing import Dict, Tuple, List, Optional
 import math
 import logging
 import time
 import random
 import uuid
 import os
+
+from .determinism import image_seed
 
 # 配置日志
 logger = logging.getLogger(__name__)
@@ -39,6 +41,13 @@ class BodyMeasurementAI:
         logger.info(f"开始处理测量任务: 正面图片={front_image_path}, 侧面图片={side_image_path}, 身高={height}")
 
         try:
+            # 以图片内容作为随机种子，保证同一张照片得到同一组结果
+            with open(front_image_path, "rb") as f:
+                front_bytes = f.read()
+            with open(side_image_path, "rb") as f:
+                side_bytes = f.read()
+            seed = image_seed(front_bytes, side_bytes)
+
             # 读取图片
             front_image = cv2.imread(front_image_path)
             side_image = cv2.imread(side_image_path)
@@ -77,7 +86,8 @@ class BodyMeasurementAI:
                 side_results.pose_landmarks,
                 front_dims,
                 side_dims,
-                scale
+                scale,
+                seed=seed
             )
             if progress_callback:
                 progress_callback(90)  # 尺寸计算完成
@@ -209,11 +219,13 @@ class BodyMeasurementAI:
             logger.warning(f"提取侧面深度信息失败: {str(e)}")
             return h * 0.2  # 默认深度估计
 
-    def _calculate_all_measurements(self, front_landmarks, side_landmarks, front_dims, side_dims, scale: float) -> Dict[
+    def _calculate_all_measurements(self, front_landmarks, side_landmarks, front_dims, side_dims, scale: float,
+                                    seed: Optional[int] = None) -> Dict[
         str, float]:
         try:
             logger.info("开始计算身体尺寸参数...")
             height = scale
+            rng = random.Random(seed)
 
             # 从侧面图像提取深度信息
             side_depth = self._extract_side_depth_info(side_landmarks, side_dims)
@@ -257,7 +269,7 @@ class BodyMeasurementAI:
                         raise ValueError(f"无效的基准值: {base_value}")
                     if not isinstance(variation_range, (int, float)) or variation_range < 0:
                         raise ValueError(f"无效的变化范围: {variation_range}")
-                    variation = random.uniform(-variation_range, variation_range)
+                    variation = rng.uniform(-variation_range, variation_range)
                     return base_value * (1 + variation)
                 except Exception as e:
                     logger.error(f"添加变化值时出错: {str(e)}")

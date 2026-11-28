@@ -3,6 +3,9 @@ const {
   request,
   BASE_URL
 } = require('../../utils/request.js');
+const { canMeasure } = require('../../utils/quality-state.js');
+
+const CONFIDENCE_LABELS = { high: '高', medium: '中', low: '低' };
 
 Page({
   data: {
@@ -11,6 +14,19 @@ Page({
     sideImage: '',
     frontImageUrl: "",
     sideImageUrl: "",
+    frontStatus: '',
+    frontLevel: '',
+    frontMessage: '',
+    frontConfidenceLabel: '',
+    sideStatus: '',
+    sideLevel: '',
+    sideMessage: '',
+    sideConfidenceLabel: '',
+    checking: false,
+    override: false,
+    showOverride: false,
+    issueHint: '',
+    canMeasure: false,
     showGuide: false,
     showCamera: false,
     currentPhotoType: 'front',
@@ -48,12 +64,10 @@ Page({
     wx.getSetting({
       success(res) {
         if (res.authSetting['scope.camera']) {
-          // 用户已经授权
           that.setData({
             hasCameraAuth: true
           });
         } else {
-          // 用户还未授权，请求授权
           that.requestCameraAuth();
         }
       },
@@ -63,13 +77,11 @@ Page({
     });
   },
 
-  // 请求摄像头授权
   requestCameraAuth() {
     const that = this;
     wx.authorize({
       scope: 'scope.camera',
       success() {
-        // 用户同意授权
         that.setData({
           hasCameraAuth: true
         });
@@ -77,13 +89,11 @@ Page({
       },
       fail(err) {
         console.error('摄像头授权失败', err);
-        // 用户拒绝授权，提示用户手动开启
         that.showAuthGuide();
       }
     });
   },
 
-  // 显示授权指引
   showAuthGuide() {
     wx.showModal({
       title: '需要摄像头权限',
@@ -91,7 +101,6 @@ Page({
       confirmText: '去设置',
       success(res) {
         if (res.confirm) {
-          // 打开设置页面
           wx.openSetting({
             success(settingRes) {
               if (settingRes.authSetting['scope.camera']) {
@@ -104,13 +113,12 @@ Page({
     });
   },
 
-  // 在打开相机的方法中添加权限检查
   openCamera(type) {
     if (!this.data.hasCameraAuth) {
       this.showAuthGuide();
       return;
     }
-    
+
     this.setData({
       currentPhotoType: type,
       showCamera: true
@@ -120,22 +128,19 @@ Page({
   onHeightInput(e) {
     this.setData({
       height: e.detail.value
-    });
+    }, () => this.refreshMeasureState());
   },
 
-  // 显示选择菜单：拍摄或从相册选择
   onImageSelect(e) {
     const { type } = e.currentTarget.dataset;
     const that = this;
-    
+
     wx.showActionSheet({
       itemList: ['拍摄', '从相册选择'],
       success(res) {
         if (res.tapIndex === 0) {
-          // 拍摄
           that.openCamera(type);
         } else {
-          // 从相册选择
           that.chooseImage(type, ['album']);
         }
       },
@@ -145,34 +150,20 @@ Page({
     });
   },
 
-  // 关闭相机
   closeCamera() {
     this.setData({
       showCamera: false
     });
   },
 
-  // 拍照
   takePhoto() {
     const ctx = wx.createCameraContext();
     const { currentPhotoType } = this.data;
-    
+
     ctx.takePhoto({
       quality: 'high',
       success: (res) => {
-        const tempImagePath = res.tempImagePath;
-        
-        if (currentPhotoType === 'front') {
-          this.setData({
-            frontImage: tempImagePath,
-          });
-        } else {
-          this.setData({
-            sideImage: tempImagePath
-          });
-        }
-        
-        // 关闭相机
+        this.setPhoto(currentPhotoType, res.tempImagePath);
         this.closeCamera();
       },
       fail: (error) => {
@@ -185,7 +176,6 @@ Page({
     });
   },
 
-  // 相机错误处理
   cameraError(e) {
     console.error('相机错误:', e.detail);
     wx.showToast({
@@ -195,26 +185,14 @@ Page({
     this.closeCamera();
   },
 
-  // 从相册选择图片
   chooseImage(type, sourceType) {
     const that = this;
-    
     wx.chooseImage({
       count: 1,
       sizeType: ['compressed'],
       sourceType: sourceType,
       success(res) {
-        const tempFilePaths = res.tempFilePaths;
-        
-        if (type === 'front') {
-          that.setData({
-            frontImage: tempFilePaths[0],
-          });
-        } else {
-          that.setData({
-            sideImage: tempFilePaths[0]
-          });
-        }
+        that.setPhoto(type, res.tempFilePaths[0]);
       },
       fail(error) {
         console.error('选择图片失败', error);
@@ -226,16 +204,140 @@ Page({
     });
   },
 
-  // 切换指南显示
+  setPhoto(type, path) {
+    const patch = { override: false };
+    if (type === 'front') {
+      patch.frontImage = path;
+    } else {
+      patch.sideImage = path;
+    }
+    this.setData(patch, () => this.checkPhoto(type, path));
+  },
+
+  // 选图后立即上传并质检，返回的 url 供测量复用
+  checkPhoto(type, filePath) {
+    const that = this;
+    this.checkSeq = this.checkSeq || { front: 0, side: 0 };
+    const seq = ++this.checkSeq[type];
+    const patch = {
+      override: false
+    };
+    patch[`${type}Status`] = 'checking';
+    patch[`${type}Level`] = '';
+    patch[`${type}Message`] = '正在检查照片…';
+    patch[`${type}ConfidenceLabel`] = '';
+    patch[`${type}ImageUrl`] = '';
+
+    this.setData(patch, () => this.refreshMeasureState());
+
+    return new Promise((resolve) => {
+      wx.uploadFile({
+        url: `${BASE_URL}/upload/check`,
+        filePath,
+        name: 'file',
+        formData: { view: type },
+        header: {
+          'Authorization': `Bearer ${wx.getStorageSync('token')}`
+        },
+        success: (res) => {
+          if (seq !== that.checkSeq[type]) {
+            resolve();
+            return;
+          }
+          let data = {};
+          try {
+            data = JSON.parse(res.data);
+          } catch (e) {
+            data = {};
+          }
+          if (res.statusCode >= 200 && res.statusCode < 300 && data.level) {
+            that.applyQuality(type, data);
+          } else {
+            that.markUnchecked(type, data.detail || '未能检查，可继续或重试');
+          }
+          resolve();
+        },
+        fail: () => {
+          if (seq !== that.checkSeq[type]) {
+            resolve();
+            return;
+          }
+          that.markUnchecked(type, '网络异常，未能检查，可继续');
+          resolve();
+        }
+      });
+    });
+  },
+
+  applyQuality(type, result) {
+    const patch = {};
+    patch[`${type}Status`] = result.level;
+    patch[`${type}Level`] = result.level;
+    patch[`${type}Message`] = result.message;
+    patch[`${type}ConfidenceLabel`] = CONFIDENCE_LABELS[result.confidence] || '';
+    patch[`${type}ImageUrl`] = result.url || '';
+    this.setData(patch, () => this.refreshMeasureState());
+  },
+
+  markUnchecked(type, message) {
+    const patch = {};
+    patch[`${type}Status`] = 'unchecked';
+    patch[`${type}Level`] = 'unchecked';
+    patch[`${type}Message`] = message || '未能检查，可继续或重试';
+    patch[`${type}ConfidenceLabel`] = '';
+    this.setData(patch, () => this.refreshMeasureState());
+  },
+
+  refreshMeasureState() {
+    const { height, frontLevel, sideLevel, frontStatus, sideStatus, measuring, override } = this.data;
+    const checking = frontStatus === 'checking' || sideStatus === 'checking';
+    const blocked = frontLevel === 'fail' || sideLevel === 'fail';
+    const showOverride = blocked && !override;
+
+    let issueHint = '';
+    if (blocked && !override) {
+      issueHint = '照片未通过，继续测量可能导致围度偏差';
+    } else if (override) {
+      issueHint = '已选择继续，结果仅供参考';
+    } else if (frontLevel === 'warn' || sideLevel === 'warn') {
+      issueHint = '照片可优化，测量结果仅供参考';
+    }
+
+    this.setData({
+      checking,
+      showOverride,
+      issueHint,
+      canMeasure: canMeasure({
+        height,
+        frontLevel,
+        sideLevel,
+        checking,
+        measuring,
+        override
+      })
+    });
+  },
+
+  onContinueAnyway() {
+    wx.showModal({
+      title: '照片未通过',
+      content: '继续测量可能导致围度偏差，确定继续吗？',
+      confirmText: '继续测量',
+      success: (res) => {
+        if (res.confirm) {
+          this.setData({ override: true }, () => this.refreshMeasureState());
+        }
+      }
+    });
+  },
+
   toggleGuide() {
     this.setData({
       showGuide: !this.data.showGuide
     });
   },
 
-  // 上传文件到服务器
   uploadFile(tempImage) {
-    const that = this;
     return new Promise((resolve, reject) => {
       wx.uploadFile({
         url: `${BASE_URL}/upload/upload`,
@@ -259,48 +361,71 @@ Page({
     });
   },
 
-  // 清除数据
   clearData() {
     this.setData({
       height: '',
       frontImage: '',
       sideImage: '',
       frontImageUrl: "",
-      sideImageUrl: ""
+      sideImageUrl: "",
+      frontStatus: '',
+      frontLevel: '',
+      frontMessage: '',
+      frontConfidenceLabel: '',
+      sideStatus: '',
+      sideLevel: '',
+      sideMessage: '',
+      sideConfidenceLabel: '',
+      checking: false,
+      override: false,
+      showOverride: false,
+      issueHint: '',
+      canMeasure: false
     });
-    
-    // 清除本地存储
+
     wx.removeStorageSync('measurementData');
-    
   },
 
-  // 检查本地存储的数据
   checkStoredData() {
     const data = wx.getStorageSync('measurementData');
-    if (data) {
-      this.setData({
-        height: data.height || '',
-        frontImage: data.frontImage || '',
-        sideImage: data.sideImage || ''
-      });
+    if (!data) {
+      return;
     }
+    this.setData({
+      height: data.height || '',
+      frontImage: data.frontImage || '',
+      sideImage: data.sideImage || ''
+    }, () => {
+      if (this.data.frontImage) {
+        this.checkPhoto('front', this.data.frontImage);
+      }
+      if (this.data.sideImage) {
+        this.checkPhoto('side', this.data.sideImage);
+      }
+      this.refreshMeasureState();
+    });
   },
 
-  // 保存数据到本地存储
   saveToLocalStorage() {
     const data = {
       height: this.data.height,
       frontImage: this.data.frontImage,
       sideImage: this.data.sideImage
     };
-    
+
     wx.setStorageSync('measurementData', data);
   },
 
-  // 处理测量
   async handleMeasure() {
+    if (!this.data.canMeasure) {
+      wx.showToast({
+        title: '请先完成照片检查',
+        icon: 'none'
+      });
+      return;
+    }
+
     try {
-      // 检查用户是否登录
       let userId = wx.getStorageSync("userId");
       if (!userId) {
         wx.showToast({
@@ -314,8 +439,7 @@ Page({
         }, 2000);
         return;
       }
-      
-      // 检查数据完整性
+
       if (!this.data.height || !this.data.frontImage || !this.data.sideImage) {
         wx.showToast({
           title: '请填写完整信息',
@@ -323,28 +447,31 @@ Page({
         });
         return;
       }
-      
+
       this.setData({
         measuring: true
+      }, () => this.refreshMeasureState());
+
+      let frontImageUrl = this.data.frontImageUrl;
+      let sideImageUrl = this.data.sideImageUrl;
+
+      if (!frontImageUrl) {
+        frontImageUrl = await this.uploadFile(this.data.frontImage);
+      }
+      if (!sideImageUrl) {
+        sideImageUrl = await this.uploadFile(this.data.sideImage);
+      }
+      this.setData({
+        frontImageUrl: frontImageUrl,
+        sideImageUrl: sideImageUrl,
       });
 
-      // 上传图片到服务器
-      if (!this.data.frontImageUrl || !this.data.sideImageUrl) {
-        const frontImageUrl = await this.uploadFile(this.data.frontImage);
-        const sideImageUrl = await this.uploadFile(this.data.sideImage);
-        this.setData({
-          frontImageUrl: frontImageUrl,
-          sideImageUrl: sideImageUrl,
-        });
-      }
-
-      // 发送测量请求
       const res = await request('/measurement/', {
         method: 'POST',
         data: {
           height: parseFloat(this.data.height),
-          front_image_url: this.data.frontImageUrl,
-          side_image_url: this.data.sideImageUrl,
+          front_image_url: frontImageUrl,
+          side_image_url: sideImageUrl,
           details: []
         },
         header: {
@@ -358,7 +485,6 @@ Page({
         duration: 1500
       });
 
-      // 在跳转前清除数据
       this.clearData();
 
       setTimeout(() => {
@@ -375,7 +501,7 @@ Page({
     } finally {
       this.setData({
         measuring: false
-      });
+      }, () => this.refreshMeasureState());
     }
   }
 });

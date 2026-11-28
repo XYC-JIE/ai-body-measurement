@@ -29,12 +29,15 @@ CREATE TABLE `measurements` (
   `side_image_url` text NOT NULL,             -- 侧面照
   `front_annotated_image_url` text DEFAULT NULL, -- 正面关键点标注图
   `side_annotated_image_url` text DEFAULT NULL,  -- 侧面关键点标注图
+  `weight` float DEFAULT NULL,                -- 测量时体重快照(kg)
+  `age` int(11) DEFAULT NULL,                 -- 测量时年龄快照
+  `gender` varchar(10) DEFAULT NULL,          -- 测量时性别快照
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `user_id` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 测量明细表（一次测量产生的 33 项身体尺寸）
+-- 测量明细表（一次测量产生的 35 项身体尺寸）
 CREATE TABLE `measurement_details` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `measurement_id` int(11) NOT NULL,

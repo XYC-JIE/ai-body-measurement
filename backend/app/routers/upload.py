@@ -1,32 +1,50 @@
-from fastapi import APIRouter, UploadFile, File
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException
 import os
 from datetime import datetime
 import uuid
 
+from app.config import settings
+from app.services.photo_quality import check_image_bytes
+
 router = APIRouter()
 
 UPLOAD_DIR = "uploads"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+MAX_FILE_SIZE = settings.MAX_FILE_SIZE
+ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png"}
 
-@router.post("/upload")
-async def upload_file(file: UploadFile = File(...)):
-    # 生成唯一文件名
-    file_extension = os.path.splitext(file.filename)[1]
-    unique_filename = f"{uuid.uuid4()}{file_extension}"
-    
-    # 按日期组织文件夹
+
+def _save_bytes(content: bytes, extension: str) -> str:
     today = datetime.now().strftime("%Y%m%d")
     save_dir = os.path.join(UPLOAD_DIR, today)
     os.makedirs(save_dir, exist_ok=True)
-    
-    # 保存文件
-    file_path = os.path.join(save_dir, unique_filename)
+    file_path = os.path.join(save_dir, f"{uuid.uuid4().hex}{extension}")
     with open(file_path, "wb") as buffer:
-        content = await file.read()
         buffer.write(content)
-    
-    # 转换为URL格式的路径
-    url_path = file_path.replace('\\', '/')
-    return {
-        "url": url_path
-    }
+    return file_path.replace("\\", "/")
+
+
+@router.post("/upload")
+async def upload_file(file: UploadFile = File(...)):
+    file_extension = os.path.splitext(file.filename or "")[1]
+    content = await file.read()
+    url_path = _save_bytes(content, file_extension)
+    return {"url": url_path}
+
+
+@router.post("/check")
+def check_photo(file: UploadFile = File(...), view: str = Form(None)):
+    extension = os.path.splitext(file.filename or "")[1].lower().lstrip(".")
+    if extension not in ALLOWED_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="仅支持 JPG/PNG 图片")
+
+    content = file.file.read()
+    if len(content) > MAX_FILE_SIZE:
+        raise HTTPException(status_code=413, detail="图片超过 10MB")
+
+    try:
+        quality = check_image_bytes(content, view_hint=view or None)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    url_path = _save_bytes(content, f".{extension}")
+    return {"url": url_path, **quality}

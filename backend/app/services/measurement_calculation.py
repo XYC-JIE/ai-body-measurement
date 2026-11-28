@@ -14,7 +14,7 @@ class MeasurementCalculator:
         self.ai_model = BodyMeasurementAI()
 
     def calculate_measurements(self) -> Tuple[List[Dict[str, float]], str, str]:
-        """计算33个人体尺寸
+        """计算35个人体尺寸
 
          Returns:
             Tuple: 包含尺寸列表、正面可视化图片路径、侧面可视化图片路径
