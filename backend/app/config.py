@@ -3,11 +3,11 @@ import os
 
 
 class Settings(BaseSettings):
-    # 数据库配置
-    DATABASE_URL: str = "mysql+pymysql://root:123456@localhost/body_measurement"
+    # 本地真实值放在 backend/.env（已被 gitignore），不要写回本文件
+    DATABASE_URL: str = "mysql+pymysql://root:YOUR_PASSWORD@localhost/body_measurement"
 
     # JWT配置
-    SECRET_KEY: str = "qwertsdfsdfsfsfwer"
+    SECRET_KEY: str = "change_me_to_a_random_string"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 10080  # 7天
 

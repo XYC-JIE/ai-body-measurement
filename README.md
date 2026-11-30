@@ -126,8 +126,6 @@ cd C:\ai-body-measurement\backend
 
 ## 项目截图
 
-> 将截图放入 `screenshots/` 目录，并在下方替换占位路径。
-
 | 首页 | 测量报告 | 数据趋势 |
 | --- | --- | --- |
 | ![首页](screenshots/home.png) | ![报告](screenshots/report.png) | ![趋势](screenshots/trend.png) |
